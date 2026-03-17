@@ -1,0 +1,3 @@
+[submodule "lib/libfuse"]
+	path = lib/libfuse
+	url = git@github.com:libfuse/libfuse.git
