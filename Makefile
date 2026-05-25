@@ -78,7 +78,7 @@ $(BUILD_DIR)/$(SRC_DIR)/parser.tab.o: $(BISON_C)
 test: $(FUSE_LIB) $(PARSER_OBJS) | dir
 	$(CC) $(CFLAGS) $(FUSE_CFLAGS) $(INCLUDEFLAGS) -lcunit $(LDFLAGS) $(FUSE_LDFLAGS) \
 		-o $(BIN_DIR)/$(NAME)_test \
-		$(TESTS_DIR)/*.c $(SRC_DIR)/*.c $(PARSER_OBJS)
+		$(TESTS_DIR)/*.c $(filter-out $(SRC_DIR)/$(NAME).c, $(wildcard $(SRC_DIR)/*.c)) $(PARSER_OBJS)
 	$(BIN_DIR)/$(NAME)_test
 
 # Run linter on source directories

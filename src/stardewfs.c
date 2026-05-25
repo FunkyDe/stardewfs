@@ -1,4 +1,4 @@
-#define FUSE_USE_VERSION 314
+#define FUSE_USE_VERSION 318
 
 #include "parser.h"
 #include <assert.h>
