@@ -9,7 +9,7 @@ TESTS_DIR := tests
 BIN_DIR := bin
 
 # Libfuse build targets
-FUSE_BUILD := $(LIB_DIR)/libfuse-build
+FUSE_BUILD := $(LIB_DIR)/libfuse/build
 FUSE_LIB := $(FUSE_BUILD)/lib/libfuse3.so
 
 MAIN_SRC := $(wildcard $(SRC_DIR)/*.c) $(wildcard $(INCLUDE_DIR)/*.h) $(wildcard $(TESTS_DIR)/*.c)
