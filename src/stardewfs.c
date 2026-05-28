@@ -1,6 +1,5 @@
 #define FUSE_USE_VERSION 318
 
-#include "parser.h"
 #include <assert.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -97,6 +96,5 @@ static struct fuse_operations ops = {
 };
 
 int main(int argc, char *argv[]) {
-    do_nothing();
     return fuse_main(argc, argv, &ops, NULL);
 }

@@ -1,3 +1,6 @@
 [submodule "lib/libfuse"]
 	path = lib/libfuse
 	url = git@github.com:libfuse/libfuse.git
+[submodule "lib/xml.c"]
+	path = lib/xml.c
+	url = https://github.com/ooxi/xml.c

@@ -15,24 +15,14 @@ FUSE_LIB := $(FUSE_BUILD)/lib/libfuse3.so
 MAIN_SRC := $(wildcard $(SRC_DIR)/*.c) $(wildcard $(INCLUDE_DIR)/*.h) $(wildcard $(TESTS_DIR)/*.c)
 MAIN_OBJS := $(patsubst $(SRC_DIR)/%.c, $(BUILD_DIR)/$(SRC_DIR)/%.o, $(wildcard $(SRC_DIR)/*.c))
 
-# Hardcoded parser path
-FLEX_SRC := $(SRC_DIR)/parser.l
-BISON_SRC := $(SRC_DIR)/parser.y
-FLEX_C := $(BUILD_DIR)/$(SRC_DIR)/parser.yy.c
-BISON_C := $(BUILD_DIR)/$(SRC_DIR)/parser.tab.c
-BISON_H := $(BUILD_DIR)/$(SRC_DIR)/parser.tab.h
-PARSER_OBJS := $(BUILD_DIR)/$(SRC_DIR)/parser.yy.o $(BUILD_DIR)/$(SRC_DIR)/parser.tab.o
-
 # Compiler settings
 CC := clang-18
-LEX := flex
-YACC := bison
 LINTER := clang-tidy-18
 FORMATTER := clang-format-18
 
 CFLAGS := -std=gnu23 -D _GNU_SOURCE -D __STDC_WANT_LIB_EXT1__ -Wall -Wextra -pedantic
 INCLUDEFLAGS := -I$(INCLUDE_DIR) -I$(BUILD_DIR)/$(SRC_DIR)
-LDFLAGS := -lm -lfl
+LDFLAGS := -lm
 
 # Extra FUSE flags for compilation and linking
 FUSE_DIR := $(LIB_DIR)/libfuse
@@ -52,33 +42,19 @@ endif
 # Targets
 
 # Build executable
-$(NAME): $(MAIN_OBJS) $(PARSER_OBJS)
-	$(CC) $(CFLAGS) $(LDFLAGS) $(FUSE_LDFLAGS) -o $(BIN_DIR)/$@ $(MAIN_OBJS) $(PARSER_OBJS)
+$(NAME): $(MAIN_OBJS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $(FUSE_LDFLAGS) -o $(BIN_DIR)/$@ $(MAIN_OBJS)
 
 # Build object files and third-party libraries
-$(BUILD_DIR)/$(SRC_DIR)/%.o: $(SRC_DIR)/%.c $(PARSER_OBJS) $(FUSE_LIB) | dir
+$(BUILD_DIR)/$(SRC_DIR)/%.o: $(SRC_DIR)/%.c $(FUSE_LIB) | dir
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) $(FUSE_CFLAGS) $(INCLUDEFLAGS) -o $@ -c $<
 
-# Build flex/bison parser
-$(BISON_C) $(BISON_H): $(BISON_SRC) | dir
-	@mkdir -p $(BUILD_DIR)/$(<D)
-	$(YACC) -d -Wcounterexamples -o $(BISON_C) $(BISON_SRC)
-
-$(FLEX_C): $(FLEX_SRC) $(BISON_H) | dir
-	$(LEX) -o $(FLEX_C) $(FLEX_SRC)
-
-$(BUILD_DIR)/$(SRC_DIR)/parser.yy.o: $(FLEX_C)
-	$(CC) $(CFLAGS) $(INCLUDEFLAGS) -o $@ -c $<
-
-$(BUILD_DIR)/$(SRC_DIR)/parser.tab.o: $(BISON_C)
-	$(CC) $(CFLAGS) $(INCLUDEFLAGS) -o $@ -c $<
-
 # Run CUnit tests
-test: $(FUSE_LIB) $(PARSER_OBJS) | dir
+test: $(FUSE_LIB) | dir
 	$(CC) $(CFLAGS) $(FUSE_CFLAGS) $(INCLUDEFLAGS) -lcunit $(LDFLAGS) $(FUSE_LDFLAGS) \
 		-o $(BIN_DIR)/$(NAME)_test \
-		$(TESTS_DIR)/*.c $(filter-out $(SRC_DIR)/$(NAME).c, $(wildcard $(SRC_DIR)/*.c)) $(PARSER_OBJS)
+		$(TESTS_DIR)/*.c $(filter-out $(SRC_DIR)/$(NAME).c, $(wildcard $(SRC_DIR)/*.c))
 	$(BIN_DIR)/$(NAME)_test
 
 # Run linter on source directories
