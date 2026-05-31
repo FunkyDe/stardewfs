@@ -47,8 +47,8 @@ endif
 # Targets
 
 # Build executable
-$(NAME): $(MAIN_OBJS)
-	$(CC) $(CFLAGS) $(LDFLAGS) $(FUSE_LDFLAGS) -o $(BIN_DIR)/$@ $(MAIN_OBJS)
+$(BIN_DIR)/$(NAME): $(MAIN_OBJS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $(FUSE_LDFLAGS) -o $@ $(MAIN_OBJS)
 
 # Build object files and third-party libraries
 $(BUILD_DIR)/$(SRC_DIR)/%.o: $(SRC_DIR)/%.c $(FUSE_LIB) $(XML_LIB) | dir
@@ -56,10 +56,12 @@ $(BUILD_DIR)/$(SRC_DIR)/%.o: $(SRC_DIR)/%.c $(FUSE_LIB) $(XML_LIB) | dir
 	$(CC) $(CFLAGS) $(FUSE_CFLAGS) $(INCLUDEFLAGS) -o $@ -c $<
 
 # Run CUnit tests
-test: $(FUSE_LIB) | dir
+$(BIN_DIR)/$(NAME)_test: $(FUSE_LIB) $(wildcard $(TESTS_DIR)/*.c) $(wildcard $(SRC_DIR)/*.c) | dir
 	$(CC) $(CFLAGS) $(FUSE_CFLAGS) $(INCLUDEFLAGS) -lcunit $(LDFLAGS) $(FUSE_LDFLAGS) \
-		-o $(BIN_DIR)/$(NAME)_test \
+		-o $@ \
 		$(TESTS_DIR)/*.c $(filter-out $(SRC_DIR)/$(NAME).c, $(wildcard $(SRC_DIR)/*.c))
+
+test: $(BIN_DIR)/$(NAME)_test
 	$(BIN_DIR)/$(NAME)_test
 
 # Run linter on source directories
@@ -71,10 +73,10 @@ format:
 	$(FORMATTER) -style=file -i $(MAIN_SRC)
 
 # Run valgrind memory checker on executable
-check: $(NAME)
-	sudo valgrind -s --leak-check=full --show-leak-kinds=all $(BIN_DIR)/$< --help
-	sudo valgrind -s --leak-check=full --show-leak-kinds=all $(BIN_DIR)/$< --version
-	sudo valgrind -s --leak-check=full --show-leak-kinds=all $(BIN_DIR)/$< -v
+check: $(BIN_DIR)/$(NAME)
+	sudo valgrind -s --leak-check=full --show-leak-kinds=all $< --help
+	sudo valgrind -s --leak-check=full --show-leak-kinds=all $< --version
+	sudo valgrind -s --leak-check=full --show-leak-kinds=all $< -v
 
 # Setup dependencies for build and development
 setup: $(FUSE_LIB)
@@ -130,6 +132,8 @@ clean-all: clean
 # Run bear to generate compile_commands.json, have to clean to get compilation
 bear:
 	make clean
-	bear -- make $(NAME)
+	bear -- make $(BIN_DIR)/$(NAME)
 
-.PHONY: test lint format check setup dir clean cleanfuse bear
+# Add phony target for convenience
+$(NAME): $(BIN_DIR)/$(NAME)
+.PHONY: test lint format check setup dir clean clean-all bear $(NAME)
