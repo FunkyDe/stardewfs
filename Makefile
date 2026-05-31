@@ -8,9 +8,15 @@ LIB_DIR := lib
 TESTS_DIR := tests
 BIN_DIR := bin
 
-# Libfuse build targets
-FUSE_BUILD := $(LIB_DIR)/libfuse/build
-FUSE_LIB := $(FUSE_BUILD)/lib/libfuse3.so
+# libfuse build targets
+FUSE_DIR := $(LIB_DIR)/libfuse
+FUSE_BUILD := $(FUSE_DIR)/build
+FUSE_LIB := $(FUSE_DIR)/build/lib/libfuse3.so
+
+# xml.c build targets
+XML_DIR := $(LIB_DIR)/xml.c
+XML_BUILD := $(XML_DIR)/build
+XML_LIB := $(XML_DIR)/build/libxml.a
 
 MAIN_SRC := $(wildcard $(SRC_DIR)/*.c) $(wildcard $(INCLUDE_DIR)/*.h) $(wildcard $(TESTS_DIR)/*.c)
 MAIN_OBJS := $(patsubst $(SRC_DIR)/%.c, $(BUILD_DIR)/$(SRC_DIR)/%.o, $(wildcard $(SRC_DIR)/*.c))
@@ -25,7 +31,6 @@ INCLUDEFLAGS := -I$(INCLUDE_DIR) -I$(BUILD_DIR)/$(SRC_DIR)
 LDFLAGS := -lm
 
 # Extra FUSE flags for compilation and linking
-FUSE_DIR := $(LIB_DIR)/libfuse
 FUSE_CFLAGS  := -I$(FUSE_DIR)/include \
                 -I$(FUSE_BUILD) \
                 -D_FILE_OFFSET_BITS=64
@@ -46,7 +51,7 @@ $(NAME): $(MAIN_OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) $(FUSE_LDFLAGS) -o $(BIN_DIR)/$@ $(MAIN_OBJS)
 
 # Build object files and third-party libraries
-$(BUILD_DIR)/$(SRC_DIR)/%.o: $(SRC_DIR)/%.c $(FUSE_LIB) | dir
+$(BUILD_DIR)/$(SRC_DIR)/%.o: $(SRC_DIR)/%.c $(FUSE_LIB) $(XML_LIB) | dir
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) $(FUSE_CFLAGS) $(INCLUDEFLAGS) -o $@ -c $<
 
@@ -91,6 +96,9 @@ setup: $(FUSE_LIB)
 	sudo apt install -y libcunit1 libcunit1-doc libcunit1-dev
 	sudo apt autoremove -y
 
+$(FUSE_DIR)/meson.build $(XML_BUILD)/CMakeLists.txt:
+	git submodule update --init --recursive
+
 $(FUSE_LIB): $(FUSE_BUILD)/build.ninja
 	ninja -C $(FUSE_BUILD)
 
@@ -101,20 +109,23 @@ $(FUSE_BUILD)/build.ninja: $(FUSE_DIR)/meson.build | dir
 		$(FUSE_BUILD) \
 		$(FUSE_DIR)
 
-$(FUSE_DIR)/meson.build:
-	git submodule update --init --recursive
+$(XML_LIB): $(XML_BUILD)
+	cmake -B $(XML_BUILD) -S $(XML_DIR)
+	cmake --build $(XML_BUILD)
 
 # Setup build and bin directories
 dir:
 	@mkdir -p $(BIN_DIR)
 	@mkdir -p $(FUSE_BUILD)
+	@mkdir -p $(XML_BUILD)
 
 # Clean build and bin directories
 clean:
 	rm -rf $(BUILD_DIR) $(BIN_DIR)
 
-cleanfuse:
-	rm -rf $(FUSE_BUILD)
+clean-all: clean
+	cmake --build $(XML_BUILD) --target clean
+	ninja -C $(FUSE_BUILD) -t clean
 
 # Run bear to generate compile_commands.json, have to clean to get compilation
 bear:
