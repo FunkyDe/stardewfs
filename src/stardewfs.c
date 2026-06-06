@@ -1,5 +1,7 @@
 #define FUSE_USE_VERSION 318
 
+#include "stardew_core.h"
+
 #include <assert.h>
 #include <errno.h>
 #include <fcntl.h>

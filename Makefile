@@ -8,27 +8,33 @@ LIB_DIR := lib
 TESTS_DIR := tests
 BIN_DIR := bin
 
+.DEFAULT_GOAL := $(BIN_DIR)/$(NAME)
+
 # libfuse build targets
 FUSE_DIR := $(LIB_DIR)/libfuse
 FUSE_BUILD := $(FUSE_DIR)/build
 FUSE_LIB := $(FUSE_DIR)/build/lib/libfuse3.so
 
-# xml.c build targets
-XML_DIR := $(LIB_DIR)/xml.c
-XML_BUILD := $(XML_DIR)/build
-XML_LIB := $(XML_DIR)/build/libxml.a
-
+# Main and testing build targets
 MAIN_SRC := $(wildcard $(SRC_DIR)/*.c) $(wildcard $(INCLUDE_DIR)/*.h) $(wildcard $(TESTS_DIR)/*.c)
 MAIN_OBJS := $(patsubst $(SRC_DIR)/%.c, $(BUILD_DIR)/$(SRC_DIR)/%.o, $(wildcard $(SRC_DIR)/*.c))
+HEADERS := $(wildcard $(INCLUDE_DIR)/*.h)
+
+TEST_OBJS := $(patsubst $(TESTS_DIR)/%.c, $(BUILD_DIR)/$(TESTS_DIR)/%.o, $(wildcard $(TESTS_DIR)/*.c))
+SRC_OBJS_NO_MAIN := $(filter-out $(BUILD_DIR)/$(SRC_DIR)/$(NAME).o, $(MAIN_OBJS))
 
 # Compiler settings
 CC := clang-18
 LINTER := clang-tidy-18
 FORMATTER := clang-format-18
 
-CFLAGS := -std=gnu23 -D _GNU_SOURCE -D __STDC_WANT_LIB_EXT1__ -Wall -Wextra -pedantic
+# Ensure all directories exist
+$(shell mkdir -p $(BIN_DIR) $(BUILD_DIR)/$(SRC_DIR) $(BUILD_DIR)/$(TESTS_DIR) $(FUSE_BUILD))
+
+CFLAGS := -std=gnu23 -D _GNU_SOURCE -D __STDC_WANT_LIB_EXT1__ -Wall -Wextra -pedantic -MMD -MP
 INCLUDEFLAGS := -I$(INCLUDE_DIR) -I$(BUILD_DIR)/$(SRC_DIR)
 LDFLAGS := -lm
+-include $(MAIN_OBJS:.o=.d)
 
 # Extra FUSE flags for compilation and linking
 FUSE_CFLAGS  := -I$(FUSE_DIR)/include \
@@ -48,21 +54,22 @@ endif
 
 # Build executable
 $(BIN_DIR)/$(NAME): $(MAIN_OBJS)
-	$(CC) $(CFLAGS) $(LDFLAGS) $(FUSE_LDFLAGS) -o $@ $(MAIN_OBJS)
+	$(CC) $(CFLAGS) -o $@ $(MAIN_OBJS) $(LDFLAGS) $(FUSE_LDFLAGS)
 
 # Build object files and third-party libraries
-$(BUILD_DIR)/$(SRC_DIR)/%.o: $(SRC_DIR)/%.c $(FUSE_LIB) $(XML_LIB) | dir
+$(BUILD_DIR)/$(SRC_DIR)/%.o: $(SRC_DIR)/%.c $(HEADERS) $(FUSE_LIB)
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) $(FUSE_CFLAGS) $(INCLUDEFLAGS) -o $@ -c $<
 
 # Run CUnit tests
-$(BIN_DIR)/$(NAME)_test: $(FUSE_LIB) $(wildcard $(TESTS_DIR)/*.c) $(wildcard $(SRC_DIR)/*.c) | dir
-	$(CC) $(CFLAGS) $(FUSE_CFLAGS) $(INCLUDEFLAGS) -lcunit $(LDFLAGS) $(FUSE_LDFLAGS) \
-		-o $@ \
-		$(TESTS_DIR)/*.c $(filter-out $(SRC_DIR)/$(NAME).c, $(wildcard $(SRC_DIR)/*.c))
-
 test: $(BIN_DIR)/$(NAME)_test
 	$(BIN_DIR)/$(NAME)_test
+
+$(BIN_DIR)/$(NAME)_test: $(TEST_OBJS) $(SRC_OBJS_NO_MAIN) $(FUSE_LIB)
+	$(CC) $(CFLAGS) -o $@ $(TEST_OBJS) $(SRC_OBJS_NO_MAIN) -lcunit $(LDFLAGS) $(FUSE_LDFLAGS)
+
+$(BUILD_DIR)/$(TESTS_DIR)/%.o: $(TESTS_DIR)/%.c $(HEADERS) $(FUSE_LIB)
+	$(CC) $(CFLAGS) $(FUSE_CFLAGS) $(INCLUDEFLAGS) -o $@ -c $<
 
 # Run linter on source directories
 lint:
@@ -98,35 +105,24 @@ setup: $(FUSE_LIB)
 	sudo apt install -y libcunit1 libcunit1-doc libcunit1-dev
 	sudo apt autoremove -y
 
-$(FUSE_DIR)/meson.build $(XML_BUILD)/CMakeLists.txt:
+$(FUSE_DIR)/meson.build:
 	git submodule update --init --recursive
 
 $(FUSE_LIB): $(FUSE_BUILD)/build.ninja
 	ninja -C $(FUSE_BUILD)
 
-$(FUSE_BUILD)/build.ninja: $(FUSE_DIR)/meson.build | dir
+$(FUSE_BUILD)/build.ninja: $(FUSE_DIR)/meson.build
 	meson setup --reconfigure \
 		--prefix=$(abspath $(FUSE_BUILD)) \
 		--libdir=$(abspath $(FUSE_BUILD))/lib \
 		$(FUSE_BUILD) \
 		$(FUSE_DIR)
 
-$(XML_LIB): $(XML_BUILD)
-	cmake -B $(XML_BUILD) -S $(XML_DIR)
-	cmake --build $(XML_BUILD)
-
-# Setup build and bin directories
-dir:
-	@mkdir -p $(BIN_DIR)
-	@mkdir -p $(FUSE_BUILD)
-	@mkdir -p $(XML_BUILD)
-
 # Clean build and bin directories
 clean:
 	rm -rf $(BUILD_DIR) $(BIN_DIR)
 
 clean-all: clean
-	cmake --build $(XML_BUILD) --target clean
 	ninja -C $(FUSE_BUILD) -t clean
 
 # Run bear to generate compile_commands.json, have to clean to get compilation
@@ -136,4 +132,4 @@ bear:
 
 # Add phony target for convenience
 $(NAME): $(BIN_DIR)/$(NAME)
-.PHONY: test lint format check setup dir clean clean-all bear $(NAME)
+.PHONY: test lint format check setup clean clean-all bear $(NAME)
