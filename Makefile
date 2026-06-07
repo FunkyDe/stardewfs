@@ -15,6 +15,11 @@ FUSE_DIR := $(LIB_DIR)/libfuse
 FUSE_BUILD := $(FUSE_DIR)/build
 FUSE_LIB := $(FUSE_DIR)/build/lib/libfuse3.so
 
+# libxml2 build targets
+XML_DIR := $(LIB_DIR)/libxml2
+XML_BUILD := $(XML_DIR)/build
+XML_LIB := $(XML_DIR)/build/libxml2.so
+
 # Main and testing build targets
 MAIN_SRC := $(wildcard $(SRC_DIR)/*.c) $(wildcard $(INCLUDE_DIR)/*.h) $(wildcard $(TESTS_DIR)/*.c)
 MAIN_OBJS := $(patsubst $(SRC_DIR)/%.c, $(BUILD_DIR)/$(SRC_DIR)/%.o, $(wildcard $(SRC_DIR)/*.c))
@@ -29,7 +34,7 @@ LINTER := clang-tidy-18
 FORMATTER := clang-format-18
 
 # Ensure all directories exist
-$(shell mkdir -p $(BIN_DIR) $(BUILD_DIR)/$(SRC_DIR) $(BUILD_DIR)/$(TESTS_DIR) $(FUSE_BUILD))
+$(shell mkdir -p $(BIN_DIR) $(BUILD_DIR)/$(SRC_DIR) $(BUILD_DIR)/$(TESTS_DIR) $(FUSE_BUILD) $(XML_BUILD))
 
 CFLAGS := -std=gnu23 -D _GNU_SOURCE -D __STDC_WANT_LIB_EXT1__ -Wall -Wextra -pedantic -MMD -MP
 INCLUDEFLAGS := -I$(INCLUDE_DIR) -I$(BUILD_DIR)/$(SRC_DIR)
@@ -44,6 +49,12 @@ FUSE_LDFLAGS := -L$(FUSE_BUILD)/lib \
                 -Wl,-rpath,$(abspath $(FUSE_BUILD)/lib) \
                 -lfuse3
 
+XML_CFLAGS 	:= -I$(XML_DIR)/include \
+							 -I$(XML_BUILD)/include
+XML_LDFLAGS := -L$(XML_DIR) \
+               -Wl,-rpath,$(abspath $(XML_DIR)) \
+               -lxml2
+
 ifeq ($(debug), 1)
   CFLAGS := $(CFLAGS) -g -O0
 else
@@ -54,26 +65,25 @@ endif
 
 # Build executable
 $(BIN_DIR)/$(NAME): $(MAIN_OBJS)
-	$(CC) $(CFLAGS) -o $@ $(MAIN_OBJS) $(LDFLAGS) $(FUSE_LDFLAGS)
+	$(CC) $(CFLAGS) -o $@ $(MAIN_OBJS) $(LDFLAGS) $(FUSE_LDFLAGS) $(XML_LDFLAGS)
 
 # Build object files and third-party libraries
-$(BUILD_DIR)/$(SRC_DIR)/%.o: $(SRC_DIR)/%.c $(HEADERS) $(FUSE_LIB)
-	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) $(FUSE_CFLAGS) $(INCLUDEFLAGS) -o $@ -c $<
+$(BUILD_DIR)/$(SRC_DIR)/%.o: $(SRC_DIR)/%.c $(HEADERS) $(FUSE_LIB) $(XML_LIB)
+	$(CC) $(CFLAGS) $(FUSE_CFLAGS) $(XML_CFLAGS) $(INCLUDEFLAGS) -o $@ -c $<
 
 # Run CUnit tests
 test: $(BIN_DIR)/$(NAME)_test
 	$(BIN_DIR)/$(NAME)_test
 
-$(BIN_DIR)/$(NAME)_test: $(TEST_OBJS) $(SRC_OBJS_NO_MAIN) $(FUSE_LIB)
-	$(CC) $(CFLAGS) -o $@ $(TEST_OBJS) $(SRC_OBJS_NO_MAIN) -lcunit $(LDFLAGS) $(FUSE_LDFLAGS)
+$(BIN_DIR)/$(NAME)_test: $(TEST_OBJS) $(SRC_OBJS_NO_MAIN) $(XML_LIB) $(FUSE_LIB)
+	$(CC) $(CFLAGS) -o $@ $(TEST_OBJS) $(SRC_OBJS_NO_MAIN) -lcunit $(LDFLAGS) $(FUSE_LDFLAGS) $(XML_LDFLAGS)
 
-$(BUILD_DIR)/$(TESTS_DIR)/%.o: $(TESTS_DIR)/%.c $(HEADERS) $(FUSE_LIB)
-	$(CC) $(CFLAGS) $(FUSE_CFLAGS) $(INCLUDEFLAGS) -o $@ -c $<
+$(BUILD_DIR)/$(TESTS_DIR)/%.o: $(TESTS_DIR)/%.c $(HEADERS) $(FUSE_LIB) $(XML_LIB)
+	$(CC) $(CFLAGS) $(FUSE_CFLAGS) $(XML_CFLAGS) $(INCLUDEFLAGS) -o $@ -c $<
 
 # Run linter on source directories
 lint:
-	$(LINTER) --config-file=.clang-tidy $(MAIN_SRC) -- $(CFLAGS) $(FUSE_CFLAGS) $(INCLUDEFLAGS)
+	$(LINTER) --config-file=.clang-tidy $(MAIN_SRC) -- $(CFLAGS) $(FUSE_CFLAGS) $(XML_CFLAGS) $(INCLUDEFLAGS)
 
 # Run formatter on source directories
 format:
@@ -105,7 +115,7 @@ setup: $(FUSE_LIB)
 	sudo apt install -y libcunit1 libcunit1-doc libcunit1-dev
 	sudo apt autoremove -y
 
-$(FUSE_DIR)/meson.build:
+$(FUSE_DIR)/meson.build $(XML_DIR)/meson.build:
 	git submodule update --init --recursive
 
 $(FUSE_LIB): $(FUSE_BUILD)/build.ninja
@@ -114,16 +124,31 @@ $(FUSE_LIB): $(FUSE_BUILD)/build.ninja
 $(FUSE_BUILD)/build.ninja: $(FUSE_DIR)/meson.build
 	meson setup --reconfigure \
 		--prefix=$(abspath $(FUSE_BUILD)) \
-		--libdir=$(abspath $(FUSE_BUILD))/lib \
 		$(FUSE_BUILD) \
 		$(FUSE_DIR)
+
+$(XML_LIB): $(XML_BUILD)/build.ninja
+	ninja -C $(XML_BUILD)
+
+$(XML_BUILD)/build.ninja: $(XML_DIR)/meson.build
+	meson setup --reconfigure \
+		-Dminimum=true \
+		-Doutput=enabled \
+		-Dreader=enabled \
+		-Dregexps=enabled \
+		-Dwriter=enabled \
+		-Dxpath=enabled \
+		--prefix=$(abspath $(XML_BUILD)) \
+		$(XML_BUILD) \
+		$(XML_DIR)
 
 # Clean build and bin directories
 clean:
 	rm -rf $(BUILD_DIR) $(BIN_DIR)
 
 clean-all: clean
-	ninja -C $(FUSE_BUILD) -t clean
+	ninja -C $(XML_BUILD) clean
+	ninja -C $(FUSE_BUILD) clean
 
 # Run bear to generate compile_commands.json, have to clean to get compilation
 bear:
