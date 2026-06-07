@@ -97,6 +97,4 @@ static struct fuse_operations ops = {
     .read = fs_read,
 };
 
-int main(int argc, char *argv[]) {
-    return fuse_main(argc, argv, &ops, NULL);
-}
+int main(int argc, char *argv[]) { return fuse_main(argc, argv, &ops, NULL); }

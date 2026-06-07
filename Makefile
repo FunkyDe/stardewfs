@@ -20,6 +20,11 @@ XML_DIR := $(LIB_DIR)/libxml2
 XML_BUILD := $(XML_DIR)/build
 XML_LIB := $(XML_DIR)/build/libxml2.so
 
+# libexpat build targets
+EXPAT_DIR := $(LIB_DIR)/libexpat/expat
+EXPAT_BUILD := $(EXPAT_DIR)/build
+EXPAT_LIB := $(EXPAT_DIR)/build/libexpat.a
+
 # Main and testing build targets
 MAIN_SRC := $(wildcard $(SRC_DIR)/*.c) $(wildcard $(INCLUDE_DIR)/*.h) $(wildcard $(TESTS_DIR)/*.c)
 MAIN_OBJS := $(patsubst $(SRC_DIR)/%.c, $(BUILD_DIR)/$(SRC_DIR)/%.o, $(wildcard $(SRC_DIR)/*.c))
@@ -34,7 +39,7 @@ LINTER := clang-tidy-18
 FORMATTER := clang-format-18
 
 # Ensure all directories exist
-$(shell mkdir -p $(BIN_DIR) $(BUILD_DIR)/$(SRC_DIR) $(BUILD_DIR)/$(TESTS_DIR) $(FUSE_BUILD) $(XML_BUILD))
+$(shell mkdir -p $(BIN_DIR) $(BUILD_DIR)/$(SRC_DIR) $(BUILD_DIR)/$(TESTS_DIR) $(FUSE_BUILD) $(XML_BUILD) $(EXPAT_BUILD))
 
 CFLAGS := -std=gnu23 -D _GNU_SOURCE -D __STDC_WANT_LIB_EXT1__ -Wall -Wextra -pedantic -MMD -MP
 INCLUDEFLAGS := -I$(INCLUDE_DIR) -I$(BUILD_DIR)/$(SRC_DIR)
@@ -43,17 +48,23 @@ LDFLAGS := -lm
 
 # Extra FUSE flags for compilation and linking
 FUSE_CFLAGS  := -I$(FUSE_DIR)/include \
-                -I$(FUSE_BUILD) \
-                -D_FILE_OFFSET_BITS=64
+								-I$(FUSE_BUILD) \
+								-D_FILE_OFFSET_BITS=64
 FUSE_LDFLAGS := -L$(FUSE_BUILD)/lib \
-                -Wl,-rpath,$(abspath $(FUSE_BUILD)/lib) \
-                -lfuse3
+								-Wl,-rpath,$(abspath $(FUSE_BUILD)/lib) \
+								-lfuse3
 
 XML_CFLAGS 	:= -I$(XML_DIR)/include \
 							 -I$(XML_BUILD)/include
-XML_LDFLAGS := -L$(XML_DIR) \
-               -Wl,-rpath,$(abspath $(XML_DIR)) \
-               -lxml2
+XML_LDFLAGS := -L$(XML_BUILD) \
+							 -Wl,-rpath,$(abspath $(XML_BUILD)) \
+							 -lxml2
+
+EXPAT_CFLAGS 	:= -I$(EXPAT_DIR)/lib \
+								 -I$(EXPAT_BUILD)
+EXPAT_LDFLAGS := -L$(EXPAT_BUILD) \
+								 -Wl,-rpath,$(abspath $(EXPAT_BUILD)) \
+								 -lexpat
 
 ifeq ($(debug), 1)
   CFLAGS := $(CFLAGS) -g -O0
@@ -65,25 +76,25 @@ endif
 
 # Build executable
 $(BIN_DIR)/$(NAME): $(MAIN_OBJS)
-	$(CC) $(CFLAGS) -o $@ $(MAIN_OBJS) $(LDFLAGS) $(FUSE_LDFLAGS) $(XML_LDFLAGS)
+	$(CC) $(CFLAGS) -o $@ $(MAIN_OBJS) $(LDFLAGS) $(FUSE_LDFLAGS) $(XML_LDFLAGS) $(EXPAT_LDFLAGS)
 
 # Build object files and third-party libraries
-$(BUILD_DIR)/$(SRC_DIR)/%.o: $(SRC_DIR)/%.c $(HEADERS) $(FUSE_LIB) $(XML_LIB)
-	$(CC) $(CFLAGS) $(FUSE_CFLAGS) $(XML_CFLAGS) $(INCLUDEFLAGS) -o $@ -c $<
+$(BUILD_DIR)/$(SRC_DIR)/%.o: $(SRC_DIR)/%.c $(HEADERS) $(FUSE_LIB) $(XML_LIB) $(EXPAT_LIB)
+	$(CC) $(CFLAGS) $(FUSE_CFLAGS) $(XML_CFLAGS) $(EXPAT_CFLAGS) $(INCLUDEFLAGS) -o $@ -c $<
 
 # Run CUnit tests
 test: $(BIN_DIR)/$(NAME)_test
 	$(BIN_DIR)/$(NAME)_test
 
-$(BIN_DIR)/$(NAME)_test: $(TEST_OBJS) $(SRC_OBJS_NO_MAIN) $(XML_LIB) $(FUSE_LIB)
-	$(CC) $(CFLAGS) -o $@ $(TEST_OBJS) $(SRC_OBJS_NO_MAIN) -lcunit $(LDFLAGS) $(FUSE_LDFLAGS) $(XML_LDFLAGS)
+$(BIN_DIR)/$(NAME)_test: $(TEST_OBJS) $(SRC_OBJS_NO_MAIN) $(FUSE_LIB) $(XML_LIB) $(EXPAT_LIB)
+	$(CC) $(CFLAGS) -o $@ $(TEST_OBJS) $(SRC_OBJS_NO_MAIN) -lcunit $(LDFLAGS) $(FUSE_LDFLAGS) $(XML_LDFLAGS) $(EXPAT_LDFLAGS)
 
-$(BUILD_DIR)/$(TESTS_DIR)/%.o: $(TESTS_DIR)/%.c $(HEADERS) $(FUSE_LIB) $(XML_LIB)
-	$(CC) $(CFLAGS) $(FUSE_CFLAGS) $(XML_CFLAGS) $(INCLUDEFLAGS) -o $@ -c $<
+$(BUILD_DIR)/$(TESTS_DIR)/%.o: $(TESTS_DIR)/%.c $(HEADERS) $(FUSE_LIB) $(XML_LIB) $(EXPAT_LIB)
+	$(CC) $(CFLAGS) $(FUSE_CFLAGS) $(XML_CFLAGS) $(EXPAT_CFLAGS) $(INCLUDEFLAGS) -o $@ -c $<
 
 # Run linter on source directories
 lint:
-	$(LINTER) --config-file=.clang-tidy $(MAIN_SRC) -- $(CFLAGS) $(FUSE_CFLAGS) $(XML_CFLAGS) $(INCLUDEFLAGS)
+	$(LINTER) --config-file=.clang-tidy $(MAIN_SRC) -- $(CFLAGS) $(FUSE_CFLAGS) $(XML_CFLAGS) $(EXPAT_CFLAGS) $(INCLUDEFLAGS)
 
 # Run formatter on source directories
 format:
@@ -115,7 +126,7 @@ setup: $(FUSE_LIB)
 	sudo apt install -y libcunit1 libcunit1-doc libcunit1-dev
 	sudo apt autoremove -y
 
-$(FUSE_DIR)/meson.build $(XML_DIR)/meson.build:
+$(FUSE_DIR)/meson.build $(XML_DIR)/meson.build $(EXPAT_DIR)/CMakeLists.txt:
 	git submodule update --init --recursive
 
 $(FUSE_LIB): $(FUSE_BUILD)/build.ninja
@@ -141,6 +152,17 @@ $(XML_BUILD)/build.ninja: $(XML_DIR)/meson.build
 		--prefix=$(abspath $(XML_BUILD)) \
 		$(XML_BUILD) \
 		$(XML_DIR)
+
+$(EXPAT_LIB): $(EXPAT_BUILD)/Makefile
+	cmake --build $(EXPAT_BUILD)
+
+$(EXPAT_BUILD)/Makefile: $(EXPAT_DIR)/CMakeLists.txt
+	cmake -S $(EXPAT_DIR) -B $(EXPAT_BUILD) \
+		-DCMAKE_BUILD_TYPE=Release \
+		-DEXPAT_BUILD_TOOLS=OFF \
+		-DEXPAT_BUILD_TESTS=OFF \
+		-DEXPAT_BUILD_EXAMPLES=OFF \
+		-DEXPAT_SHARED_LIBS=OFF
 
 # Clean build and bin directories
 clean:
