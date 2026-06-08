@@ -38,8 +38,8 @@ CC := clang-18
 LINTER := clang-tidy-18
 FORMATTER := clang-format-18
 
-# Ensure all directories exist
-$(shell mkdir -p $(BIN_DIR) $(BUILD_DIR)/$(SRC_DIR) $(BUILD_DIR)/$(TESTS_DIR) $(FUSE_BUILD) $(XML_BUILD) $(EXPAT_BUILD))
+# Ensure all important directories exist
+$(shell mkdir -p $(BIN_DIR) $(BUILD_DIR)/$(SRC_DIR) $(BUILD_DIR)/$(TESTS_DIR) $(LIB_DIR))
 
 CFLAGS := -std=gnu23 -D _GNU_SOURCE -D __STDC_WANT_LIB_EXT1__ -Wall -Wextra -pedantic -MMD -MP
 INCLUDEFLAGS := -I$(INCLUDE_DIR) -I$(BUILD_DIR)/$(SRC_DIR)
@@ -171,6 +171,7 @@ clean:
 clean-all: clean
 	ninja -C $(XML_BUILD) clean
 	ninja -C $(FUSE_BUILD) clean
+	cmake --build $(EXPAT_BUILD) --target clean
 
 # Run bear to generate compile_commands.json, have to clean to get compilation
 bear:
